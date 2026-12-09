@@ -113,3 +113,10 @@ h4 { margin: 0 0 8px; }
 .vw-state { font-size: 11px; padding: 3px 8px; border-radius: 10px; cursor: pointer; white-space: nowrap; }
 .vw-state.ok { background: #2e7d32; }
 .vw-state.bad { background: #8d6e63; }
+
+.login-wrap { min-height: 100%; display: flex; align-items: center; justify-content: center; background: #1f3b57; padding: 20px; }
+.login-box { background: #fff; border-radius: 14px; padding: 28px 24px; width: 100%; max-width: 360px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.login-box h2 { margin: 6px 0 14px; font-size: 20px; }
+.login-box label { text-align: left; }
+.login-box input[type=password] { font-size: 16px; padding: 10px; }
+.login-wrap .spinner { width: 28px; height: 28px; }

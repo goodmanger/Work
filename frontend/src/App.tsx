@@ -88,13 +88,14 @@ export default function App() {
       return next
     })
     if (fit && list[0]?.bbox_wgs84) c.fitLonLatExtent(list[0].bbox_wgs84)
+    return list
   }, [])
   const loadAlign = useCallback(async (p: Project) => {
     const list = await api.alignments(p.id)
     setAlignments(list)
     setActiveAlign((cur) => (cur && list.some((a) => a.id === cur) ? cur : list[0]?.id ?? null))
   }, [])
-  const loadPhotos = useCallback(async (p: Project) => { const l = await api.photos(p.id); setPhotos(l) }, [])
+  const loadPhotos = useCallback(async (p: Project) => { const l = await api.photos(p.id); setPhotos(l); mc.current?.setPhotos(l) }, [])
   const loadSurveys = useCallback(async (p: Project) => { setSurveys(await api.surveys(p.id)) }, [])
 
   useEffect(() => {
@@ -104,6 +105,7 @@ export default function App() {
     if (!project) return
     localStorage.setItem('fieldgis.project', String(project.id))
     Promise.all([loadCad(project, true), loadAlign(project), loadPhotos(project), loadSurveys(project)])
+      .then(([cads]) => { if (!cads.length) mc.current?.fitPhotos() })  // 도면 없으면 사진 범위로
       .catch((e) => notify(e.message, true))
   }, [project, loadCad, loadAlign, loadPhotos, loadSurveys, notify])
 
@@ -352,6 +354,8 @@ function ProjectTab({ cfg, projects, project, onSelect, onCreate }: {
         </label>
         <button type="submit" className="primary">생성</button>
       </form>
+      <h3>접속</h3>
+      <button className="block" onClick={() => api.logout().finally(() => window.dispatchEvent(new Event('fieldgis:logout')))}>로그아웃</button>
     </div>
   )
 }

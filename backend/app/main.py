@@ -6,7 +6,7 @@ import uuid
 from pathlib import Path
 
 import httpx
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -14,14 +14,61 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import alignment as al
+from . import auth
 from . import crs as crsmod
 from . import dxf_service, photo_service
 from .config import DATA_DIR, FRONTEND_DIST, SUPPORTED_CRS, VWORLD_API_KEY, VWORLD_DOMAIN
 from .db import (CadFile, CadLayer, EditLog, Photo, Project, StationProfile, SurveyRecord,
                  get_session, init_db)
 
-app = FastAPI(title="토목설계 현장조사 통합 GIS", version="0.1.0")
+app = FastAPI(title="토목설계 현장조사 통합 GIS", version="0.2.0")
 init_db()
+
+
+# ---------------------------------------------------------------- 접속 인증
+@app.middleware("http")
+async def require_login(request: Request, call_next):
+    path = request.url.path
+    if auth.enabled() and path.startswith("/api/") and path not in auth.PUBLIC_API:
+        if not auth.verify_token(request.cookies.get(auth.COOKIE)):
+            return JSONResponse({"detail": "로그인이 필요합니다.", "auth": "required"}, status_code=401)
+    return await call_next(request)
+
+
+class LoginIn(BaseModel):
+    password: str = Field(max_length=200)
+    remember: bool = True
+
+
+@app.get("/api/auth/status")
+def auth_status(request: Request):
+    return {"required": auth.enabled(),
+            "authenticated": auth.verify_token(request.cookies.get(auth.COOKIE))}
+
+
+@app.post("/api/auth/login")
+def auth_login(body: LoginIn, request: Request):
+    ip = request.client.host if request.client else "?"
+    if not auth.enabled():
+        return {"ok": True, "required": False}
+    wait = auth.locked_seconds(ip)
+    if wait:
+        raise HTTPException(429, f"로그인 실패가 반복되어 잠시 차단되었습니다. {wait // 60 + 1}분 후 다시 시도하십시오.")
+    if not auth.check_password(body.password):
+        auth.record_fail(ip)
+        raise HTTPException(401, "비밀번호가 올바르지 않습니다.")
+    auth.clear_fails(ip)
+    resp = JSONResponse({"ok": True})
+    resp.set_cookie(auth.COOKIE, auth.issue_token(), max_age=auth.MAX_AGE if body.remember else None,
+                    httponly=True, samesite="lax", secure=request.url.scheme == "https", path="/")
+    return resp
+
+
+@app.post("/api/auth/logout")
+def auth_logout():
+    resp = JSONResponse({"ok": True})
+    resp.delete_cookie(auth.COOKIE, path="/")
+    return resp
 
 MAX_DXF_MB = 300
 MAX_PHOTO_MB = 60

@@ -34,6 +34,7 @@ export interface AppConfig { crs: { code: string; name: string }[]; vworld: bool
 
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
   const r = await fetch(url, init)
+  if (r.status === 401 && !url.startsWith('/api/auth/')) window.dispatchEvent(new Event('fieldgis:logout'))
   if (!r.ok) {
     let msg = `${r.status} ${r.statusText}`
     try { const j = await r.json(); if (j.detail) msg = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail) } catch { /* 본문 없음 */ }
@@ -45,6 +46,9 @@ const json = (method: string, body: unknown): RequestInit =>
   ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 
 export const api = {
+  authStatus: () => req<{ required: boolean; authenticated: boolean }>('/api/auth/status'),
+  login: (password: string, remember: boolean) => req<{ ok: boolean }>('/api/auth/login', json('POST', { password, remember })),
+  logout: () => req<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
   config: () => req<AppConfig>('/api/config'),
   vworldStatus: () => req<VworldStatus>('/api/vworld/status'),
   projects: () => req<Project[]>('/api/projects'),
