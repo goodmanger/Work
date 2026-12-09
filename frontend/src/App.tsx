@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { api, type Alignment, type AppConfig, type CadFile, type Photo, type Project, type StationResult, type Survey } from './api'
+import { api, type VworldStatus, type Alignment, type AppConfig, type CadFile, type Photo, type Project, type StationResult, type Survey } from './api'
 import { BASE_MAPS, MapController, type BaseMapId, type Pick } from './mapController'
 import { toProjected } from './crs'
 
@@ -14,6 +14,7 @@ export default function App() {
   const mapDiv = useRef<HTMLDivElement>(null)
   const mc = useRef<MapController | null>(null)
   const [cfg, setCfg] = useState<AppConfig | null>(null)
+  const [vw, setVw] = useState<VworldStatus | null>(null)
   const [projects, setProjects] = useState<Project[]>([])
   const [project, setProject] = useState<Project | null>(null)
   const [cadFiles, setCadFiles] = useState<CadFile[]>([])
@@ -59,8 +60,12 @@ export default function App() {
   useEffect(() => {
     api.config().then((c) => {
       setCfg(c)
-      const b: BaseMapId = c.vworld ? 'vworld_satellite' : 'osm'
-      setBase(b)
+      if (!c.vworld) { setVw({ configured: false, ok: false, message: '브이월드 인증키 미설정 – settings.env 확인', layers: {} }); return }
+      api.vworldStatus().then((st) => {
+        setVw(st)
+        if (st.ok) setBase('vworld_satellite')
+        else notify(`브이월드 위성지도 연결 오류: ${st.message}`, true)
+      }).catch(() => {})
     }).catch((e) => notify(`서버 연결 실패: ${e.message}`, true))
     api.projects().then(setProjects).catch(() => {})
   }, [notify])
@@ -182,6 +187,9 @@ export default function App() {
         <select value={base} onChange={(e) => setBase(e.target.value as BaseMapId)} title="배경지도">
           {BASE_MAPS.map((b) => <option key={b.id} value={b.id} disabled={b.vworld && !cfg?.vworld}>{b.name}{b.vworld && !cfg?.vworld ? ' (키 미설정)' : ''}</option>)}
         </select>
+        <span className={`vw-state ${vw?.ok ? 'ok' : 'bad'}`} title={vw ? `${vw.message}\n${Object.entries(vw.layers).map(([k, v]) => `${k}: ${v.ok ? '정상' : `${v.status} ${v.detail}`}`).join('\n')}` : '확인 중'}
+          onClick={() => vw && notify(`브이월드: ${vw.message}${Object.entries(vw.layers).map(([k, v]) => `\n${k}: ${v.ok ? '정상' : `오류 ${v.status} ${v.detail.slice(0, 120)}`}`).join('')}`, !vw.ok)}>
+          위성 {vw ? (vw.ok ? '연결' : vw.configured ? '오류' : '키없음') : '…'}</span>
         <SearchBox onGo={(lon, lat) => mc.current?.goTo(lon, lat, 17)} onError={(m) => notify(m, true)} />
         <div className="tools">
           <button className={measure.mode === 'LineString' ? 'on' : ''} onClick={() => { const m = measure.mode === 'LineString' ? null : 'LineString'; mc.current?.startMeasure(m); setMeasure({ mode: m, text: '' }) }}>거리</button>
@@ -222,12 +230,27 @@ export default function App() {
               onActiveAlign={setActiveAlign}
               onPatchAlign={(id, b) => run('선형 수정', async () => { await api.patchAlignment(id, b); await loadAlign(project) })} />}
             {tab === 'photo' && project && <PhotoTab project={project} photos={photos}
-              onUpload={(files) => run(`사진 ${files.length}장 처리`, async () => {
-                const r = await api.uploadPhotos(project.id, files)
-                await loadPhotos(project)
-                const errs = r.results.filter((x) => x.error).map((x) => `${x.filename}: ${x.error}`)
-                notify(`등록 ${r.ok}장 (GPS 없음 ${r.no_gps}장)${r.failed ? ` · 실패 ${r.failed}장\n${errs.join('\n')}` : ''}`, r.failed > 0)
+              onUpload={(all) => run(`사진 ${all.length}장 처리`, async () => {
+                // 대량 업로드: 4장씩 나눠 전송, 진행률 표시. 한 묶음 실패가 전체를 멈추지 않게 처리
+                const files = all.filter((f) => /\.(jpe?g|heic|heif)$/i.test(f.name))
+                const skipped = all.length - files.length
+                let ok = 0, noGps = 0, dup = 0
+                const errs: string[] = []
+                for (let i = 0; i < files.length; i += 4) {
+                  const chunk = files.slice(i, i + 4)
+                  setBusy(`사진 처리 ${Math.min(i + 4, files.length)} / ${files.length}`)
+                  try {
+                    const r = await api.uploadPhotos(project.id, chunk)
+                    ok += r.ok; noGps += r.no_gps
+                    r.results.forEach((x) => { if (x.duplicate_of) dup++; else if (x.error) errs.push(`${x.filename}: ${x.error}`) })
+                  } catch (e) { chunk.forEach((f) => errs.push(`${f.name}: ${(e as Error).message}`)) }
+                }
+                const list = await api.photos(project.id)
+                setPhotos(list)
+                window.setTimeout(() => mc.current?.fitPhotos(), 100)
+                notify(`등록 ${ok}장 (GPS 없음 ${noGps}장)${dup ? ` · 기존 사진 ${dup}장 건너뜀` : ''}${skipped ? ` · 사진 외 파일 ${skipped}개 제외` : ''}${errs.length ? ` · 미등록 ${errs.length}장\n${errs.slice(0, 8).join('\n')}${errs.length > 8 ? '\n…' : ''}` : ''}`, errs.length > 0)
               })}
+              onFitAll={() => mc.current?.fitPhotos()}
               onOpen={(id) => { const p = photoById.get(id); if (p?.lon != null) mc.current?.goTo(p.lon, p.lat!, 18); mc.current?.selectPhoto(id); setViewer({ ids: [id], idx: 0 }) }}
               onPlace={startPlacing}
               onFilter={(q, d) => run('검색', async () => setPhotos(await api.photos(project.id, q, d)))} />}
@@ -413,11 +436,13 @@ function CadTab({ cfg, project, cadFiles, layerState, alignments, activeAlign, o
   )
 }
 
-function PhotoTab({ project, photos, onUpload, onOpen, onPlace, onFilter }: {
+function PhotoTab({ project, photos, onUpload, onOpen, onPlace, onFilter, onFitAll }: {
   project: Project; photos: Photo[]; onUpload: (f: File[]) => void; onOpen: (id: number) => void; onPlace: (id: number) => void
-  onFilter: (q: string, d: string) => void
+  onFilter: (q: string, d: string) => void; onFitAll: () => void
 }) {
   const ref = useRef<HTMLInputElement>(null)
+  const dirRef = useRef<HTMLInputElement>(null)
+  useEffect(() => { dirRef.current?.setAttribute('webkitdirectory', '') }, [])
   const [q, setQ] = useState('')
   const [d, setD] = useState('')
   const noGps = photos.filter((p) => p.lon == null)
@@ -426,7 +451,14 @@ function PhotoTab({ project, photos, onUpload, onOpen, onPlace, onFilter }: {
     <div>
       <input ref={ref} type="file" multiple accept=".jpg,.jpeg,.heic,.heif,image/jpeg,image/heic" hidden
         onChange={(e) => { const f = [...(e.target.files ?? [])]; if (f.length) onUpload(f); e.target.value = '' }} />
-      <button className="primary block" onClick={() => ref.current?.click()}>사진 일괄 업로드 (JPG·HEIC)</button>
+      <input ref={dirRef} type="file" multiple hidden
+        onChange={(e) => { const f = [...(e.target.files ?? [])]; if (f.length) onUpload(f); e.target.value = '' }} />
+      <div className="row">
+        <button className="primary" style={{ flex: 1 }} onClick={() => ref.current?.click()}>사진 파일 선택</button>
+        <button className="primary" style={{ flex: 1 }} onClick={() => dirRef.current?.click()}>사진 폴더 선택</button>
+      </div>
+      <p className="hint">JPG·HEIC, 하위 폴더 포함. 이미 등록된 사진은 자동으로 건너뜁니다.</p>
+      {photos.some((p) => p.lon != null) && <button className="block" onClick={onFitAll}>전체 사진 위치로 이동</button>}
       <div className="row filter">
         <input placeholder="파일명" value={q} onChange={(e) => setQ(e.target.value)} />
         <input type="date" value={d} onChange={(e) => setD(e.target.value)} />
@@ -580,7 +612,9 @@ function PhotoViewer({ ids, idx, photoById, crs, onIdx, onClose, onPlace, onRese
           <div>촬영 {fmtDate(p.taken_at)} {p.camera && `· ${p.camera}`}</div>
           <div>위치 {p.lon != null ? `${p.lat!.toFixed(7)}, ${p.lon.toFixed(7)}` : '없음'} ({{ exif: 'EXIF GPS', manual: '수동 지정', gps: '기기 GPS', none: '-' }[p.location_source]})
             {xy && ` · X ${xy[0].toFixed(2)} Y ${xy[1].toFixed(2)}`}</div>
-          {p.direction != null && <div>촬영방향 {p.direction.toFixed(1)}° ({p.direction_ref === 'M' ? '자북' : '진북'} 기준)</div>}
+          {p.gps_error != null && <div>GPS 위치오차 ±{p.gps_error.toFixed(1)} m (기기 기록값)</div>}
+          {p.direction != null && <div>촬영방향 {p.direction_true != null ? `진북 ${p.direction_true.toFixed(1)}°` : '진북 환산 불가'}
+            {p.direction_ref === 'M' && ` (자북 ${p.direction.toFixed(1)}°${p.declination != null ? `, 자기편각 ${p.declination.toFixed(1)}° WMM2025` : ''})`}</div>}
           <div className="row">
             {idx > 0 && <button onClick={() => onIdx(idx - 1)}>◀ 이전</button>}
             {idx < ids.length - 1 && <button onClick={() => onIdx(idx + 1)}>다음 ▶</button>}

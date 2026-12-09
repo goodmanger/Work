@@ -4,6 +4,7 @@
 원본 파일(JPG/HEIC)은 변경하지 않는다.
 """
 import hashlib
+from functools import lru_cache
 from pathlib import Path
 
 from PIL import Image, ImageOps
@@ -22,6 +23,7 @@ TAG_DT_ORIGINAL, TAG_OFFSET_ORIGINAL = 0x9003, 0x9011
 GPS_LAT_REF, GPS_LAT, GPS_LON_REF, GPS_LON = 1, 2, 3, 4
 GPS_ALT_REF, GPS_ALT = 5, 6
 GPS_DIR_REF, GPS_DIR = 16, 17
+GPS_H_ERROR = 31  # GPSHPositioningError (m)
 
 
 class PhotoError(ValueError):
@@ -54,7 +56,7 @@ def _txt(v) -> str:
 def extract_exif(img: Image.Image) -> dict:
     exif = img.getexif()
     out: dict = {"lon": None, "lat": None, "altitude": None, "taken_at": None,
-                 "direction": None, "direction_ref": None, "camera": ""}
+                 "direction": None, "direction_ref": None, "camera": "", "gps_error": None}
     if not exif:
         return out
     ex = exif.get_ifd(TAG_EXIF_IFD)
@@ -88,10 +90,61 @@ def extract_exif(img: Image.Image) -> dict:
             out["altitude"] = -alt if ref == 1 else alt
         if GPS_DIR in gps:
             out["direction"] = _f(gps[GPS_DIR]) % 360
-            out["direction_ref"] = _txt(gps.get(GPS_DIR_REF, "T")) or "T"
+            out["direction_ref"] = (_txt(gps.get(GPS_DIR_REF, "T")) or "T").upper()[:1]
+        if GPS_H_ERROR in gps:
+            out["gps_error"] = _f(gps[GPS_H_ERROR])
     except (TypeError, ValueError, ZeroDivisionError):
         pass  # 손상된 GPS 태그는 무시하고 GPS 없음으로 분류
     return out
+
+
+def _decimal_year(taken_at: str | None) -> float:
+    from datetime import date, datetime
+    d = None
+    if taken_at:
+        try:
+            d = datetime.fromisoformat(taken_at[:19]).date()
+        except ValueError:
+            d = None
+    d = d or date.today()
+    start = date(d.year, 1, 1)
+    days = (date(d.year + 1, 1, 1) - start).days
+    return d.year + (d - start).days / days
+
+
+@lru_cache(maxsize=1)
+def _geomag():
+    from pygeomag import GeoMag
+    return GeoMag(coefficients_file="wmm/WMM_2025.COF")
+
+
+def declination(lat: float, lon: float, alt_m: float | None, taken_at: str | None) -> float | None:
+    """자기편각(도, 동편 +, 서편 −). 국제 지자기 모델 WMM2025(NOAA/BGS, 유효기간 2025~2030).
+    진북 방위 = 자북 방위 + 편각. 모델 유효기간 밖이거나 계산 실패 시 None."""
+    try:
+        t = _decimal_year(taken_at)
+        if not 2025.0 <= t < 2030.0:
+            return None
+        return float(_geomag().calculate(glat=lat, glon=lon, alt=(alt_m or 0) / 1000.0, time=t).d)
+    except Exception:
+        return None
+
+
+def apply_true_north(meta: dict) -> None:
+    meta["direction_true"] = None
+    meta["declination"] = None
+    if meta.get("direction") is None:
+        return
+    if meta.get("direction_ref") == "M":
+        if meta.get("lat") is None:
+            return  # 위치 없으면 편각 계산 불가 → 진북 방위 미산출
+        d = declination(meta["lat"], meta["lon"], meta.get("altitude"), meta.get("taken_at"))
+        if d is None:
+            return
+        meta["declination"] = d
+        meta["direction_true"] = (meta["direction"] + d) % 360
+    else:
+        meta["direction_true"] = meta["direction"]
 
 
 def process(original: Path, preview: Path, thumb: Path) -> dict:
@@ -101,6 +154,7 @@ def process(original: Path, preview: Path, thumb: Path) -> dict:
         raise PhotoError(f"이미지를 열 수 없습니다: {e}") from e
     with img:
         meta = extract_exif(img)  # 변환 전 추출
+        apply_true_north(meta)
         view = ImageOps.exif_transpose(img).convert("RGB")
     meta["width"], meta["height"] = view.size
     p = view.copy()

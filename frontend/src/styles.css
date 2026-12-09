@@ -109,3 +109,7 @@ h4 { margin: 0 0 8px; }
   .hud .sta { font-size: 22px; }
   .fab button { width: 52px; height: 52px; }
 }
+
+.vw-state { font-size: 11px; padding: 3px 8px; border-radius: 10px; cursor: pointer; white-space: nowrap; }
+.vw-state.ok { background: #2e7d32; }
+.vw-state.bad { background: #8d6e63; }

@@ -290,7 +290,9 @@ def _photo_out(ph: Photo) -> dict:
     return {"id": ph.id, "project_id": ph.project_id, "filename": ph.filename, "lon": ph.lon, "lat": ph.lat,
             "altitude": ph.altitude, "location_source": ph.location_source,
             "exif_lon": ph.exif_lon, "exif_lat": ph.exif_lat, "taken_at": ph.taken_at,
-            "direction": ph.direction, "direction_ref": ph.direction_ref, "width": ph.width,
+            "direction": ph.direction, "direction_ref": ph.direction_ref,
+            "direction_true": ph.direction_true, "declination": ph.declination, "gps_error": ph.gps_error,
+            "width": ph.width,
             "height": ph.height, "camera": ph.camera, "uploaded_at": ph.uploaded_at.isoformat(),
             "preview_url": f"/api/photos/{ph.id}/preview", "thumb_url": f"/api/photos/{ph.id}/thumb",
             "original_url": f"/api/photos/{ph.id}/original"}
@@ -324,6 +326,7 @@ def _ingest_photo(s: Session, pid: int, up: UploadFile, source: str = "exif") ->
                thumb_path=str(thumb), lon=meta["lon"], lat=meta["lat"], exif_lon=meta["lon"],
                exif_lat=meta["lat"], altitude=meta["altitude"], location_source=source if has_gps else "none",
                taken_at=meta["taken_at"], direction=meta["direction"], direction_ref=meta["direction_ref"],
+               direction_true=meta["direction_true"], declination=meta["declination"], gps_error=meta["gps_error"],
                width=meta["width"], height=meta["height"], camera=meta["camera"])
     s.add(ph)
     s.flush()
@@ -400,6 +403,11 @@ def set_photo_location(phid: int, body: LocationIn, s: Session = Depends(get_ses
         if body.lon is None or body.lat is None:
             raise HTTPException(400, "lon, lat가 필요합니다.")
         ph.lon, ph.lat, ph.location_source = body.lon, body.lat, "manual"
+    if ph.direction is not None and ph.direction_ref == "M" and ph.lat is not None:
+        m = {"direction": ph.direction, "direction_ref": "M", "lat": ph.lat, "lon": ph.lon,
+             "altitude": ph.altitude, "taken_at": ph.taken_at}
+        photo_service.apply_true_north(m)
+        ph.direction_true, ph.declination = m["direction_true"], m["declination"]
     _log(s, "photo", ph.id, "location", before, {"lon": ph.lon, "lat": ph.lat, "source": ph.location_source})
     s.commit()
     return _photo_out(ph)
@@ -478,6 +486,29 @@ def vworld_tile(layer: str, z: int, y: int, x: int):
     if r.status_code != 200 or not ctype.startswith("image"):
         return Response(status_code=502, content=r.content[:500], media_type="text/plain")
     return Response(r.content, media_type=ctype, headers={"Cache-Control": "max-age=86400"})
+
+
+@app.get("/api/vworld/status")
+def vworld_status():
+    """브이월드 연결 진단: 레이어별 타일 1장(제천 부근 z=12) 시험 요청."""
+    if not VWORLD_API_KEY:
+        return {"configured": False, "ok": False, "message": "settings.env 에 VWORLD_API_KEY 가 없습니다.", "layers": {}}
+    z, y, x = 12, 1592, 3506  # 위도 37.15°, 경도 128.19° 포함 타일
+    layers = {}
+    for layer, ext in VWORLD_LAYERS.items():
+        if layer in ("white", "midnight"):
+            continue
+        url = f"https://api.vworld.kr/req/wmts/1.0.0/{VWORLD_API_KEY}/{layer}/{z}/{y}/{x}.{ext}"
+        try:
+            r = _http.get(url, headers=_vworld_headers())
+            ok = r.status_code == 200 and r.headers.get("content-type", "").startswith("image")
+            layers[layer] = {"ok": ok, "status": r.status_code,
+                             "detail": "" if ok else r.text[:300]}
+        except httpx.HTTPError as e:
+            layers[layer] = {"ok": False, "status": 0, "detail": f"연결 실패: {e.__class__.__name__}"}
+    ok = all(v["ok"] for v in layers.values())
+    return {"configured": True, "ok": ok, "domain": VWORLD_DOMAIN,
+            "message": "정상" if ok else "일부 또는 전체 레이어 응답 오류(인증키·서비스URL 확인)", "layers": layers}
 
 
 @app.get("/api/search")

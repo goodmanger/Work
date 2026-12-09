@@ -139,3 +139,24 @@ def test_survey(project):
 def test_coord_search():
     r = client.get("/api/search", params={"q": "127.1, 37.5"}).json()
     assert r[0]["lat"] == 37.5 and r[0]["lon"] == 127.1
+
+
+def test_magnetic_to_true_north(project):
+    """자북 기록 사진 → WMM2025 편각 보정. 제천(37.15N,128.19E) 2026-12 편각 약 −9.0° (서편)."""
+    pid = project["id"]
+    with open(SAMPLES / "photo_jecheon_mag.jpg", "rb") as f:
+        r = client.post(f"/api/projects/{pid}/photos", files=[("files", ("photo_jecheon_mag.jpg", f))]).json()
+    ph = next(p for p in client.get(f"/api/projects/{pid}/photos").json() if p["id"] == r["results"][0]["id"])
+    assert ph["direction_ref"] == "M"
+    assert ph["declination"] == pytest.approx(-9.0, abs=0.1)
+    assert ph["direction_true"] == pytest.approx(ph["direction"] + ph["declination"], abs=1e-9)
+    assert ph["direction_true"] == pytest.approx(259.7, abs=0.1)
+    assert ph["gps_error"] == pytest.approx(3.139, abs=0.001)
+    # 진북 기록 사진은 그대로
+    jpg = next(p for p in client.get(f"/api/projects/{pid}/photos").json() if p["filename"] == "photo_sta050_L5.jpg")
+    assert jpg["direction_true"] == pytest.approx(45) and jpg["declination"] is None
+
+
+def test_vworld_status_without_key():
+    r = client.get("/api/vworld/status").json()
+    assert r["configured"] is False and r["ok"] is False

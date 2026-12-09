@@ -8,3 +8,4 @@ pillow>=10.0
 pillow-heif>=0.18
 httpx>=0.27
 pytest>=8.0
+pygeomag>=1.1

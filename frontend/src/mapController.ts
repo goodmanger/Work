@@ -196,7 +196,7 @@ export class MapController {
   setPhotos(list: Photo[]) {
     this.photoSrc.clear()
     this.photoSrc.addFeatures(list.filter((p) => p.lon != null && p.lat != null).map((p) =>
-      new Feature({ geometry: new Point(fromLonLat([p.lon!, p.lat!])), id: p.id, direction: p.direction, source: p.location_source })))
+      new Feature({ geometry: new Point(fromLonLat([p.lon!, p.lat!])), id: p.id, direction: p.direction_true, source: p.location_source })))
   }
   selectPhoto(id: number | null) { this.selectedPhotoId = id; this.photoLayer.changed() }
   private photoStyle(f: FeatureLike) {
@@ -245,6 +245,12 @@ export class MapController {
   goTo(lon: number, lat: number, zoom?: number) {
     const v = this.map.getView()
     v.animate({ center: fromLonLat([lon, lat]), zoom: zoom ?? Math.max(v.getZoom() ?? 16, 16), duration: 300 })
+  }
+  /** 위치가 있는 사진 전체 범위로 이동 */
+  fitPhotos() {
+    const ext = this.photoSrc.getExtent()
+    if (ext && this.photoSrc.getFeatures().length && Number.isFinite(ext[0]))
+      this.map.getView().fit(ext, { padding: [60, 60, 60, 60], maxZoom: 18, duration: 300 })
   }
   fitLonLatExtent(b: number[]) {
     const ext = boundingExtent([fromLonLat([b[0], b[1]]), fromLonLat([b[2], b[3]])])

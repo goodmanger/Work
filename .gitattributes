@@ -1,0 +1,2 @@
+*.bat -text
+*.env text eol=crlf

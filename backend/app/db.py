@@ -90,6 +90,9 @@ class Photo(Base):
     taken_at: Mapped[str | None] = mapped_column(String(40), nullable=True)
     direction: Mapped[float | None] = mapped_column(Float, nullable=True)
     direction_ref: Mapped[str | None] = mapped_column(String(4), nullable=True)  # T(진북)|M(자북)
+    direction_true: Mapped[float | None] = mapped_column(Float, nullable=True)  # 진북 기준 방위각
+    declination: Mapped[float | None] = mapped_column(Float, nullable=True)     # 적용 자기편각(동편 +)
+    gps_error: Mapped[float | None] = mapped_column(Float, nullable=True)       # EXIF 수평 위치오차(m)
     width: Mapped[int] = mapped_column(Integer, default=0)
     height: Mapped[int] = mapped_column(Integer, default=0)
     camera: Mapped[str] = mapped_column(String(200), default="")
@@ -132,6 +135,23 @@ SessionLocal = sessionmaker(engine, expire_on_commit=False)
 
 def init_db() -> None:
     Base.metadata.create_all(engine)
+    _add_missing_columns()
+
+
+def _add_missing_columns() -> None:
+    """기존 SQLite DB에 새 컬럼만 추가(데이터 보존). 정식 마이그레이션 도구는 PostGIS 전환 시 도입."""
+    if not DB_URL.startswith("sqlite"):
+        return
+    from sqlalchemy import inspect, text
+    insp = inspect(engine)
+    with engine.begin() as conn:
+        for table in Base.metadata.sorted_tables:
+            if not insp.has_table(table.name):
+                continue
+            have = {c["name"] for c in insp.get_columns(table.name)}
+            for col in table.columns:
+                if col.name not in have:
+                    conn.execute(text(f'ALTER TABLE {table.name} ADD COLUMN {col.name} {col.type.compile(engine.dialect)}'))
 
 
 def get_session():

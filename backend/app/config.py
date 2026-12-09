@@ -3,6 +3,32 @@ import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parents[2]
+SETTINGS_FILE = BASE_DIR / "settings.env"
+
+
+def _load_settings(path: Path) -> None:
+    """settings.env (KEY=VALUE) 를 환경변수로 로드. 이미 설정된 환경변수가 우선한다.
+    메모장 저장 형식(UTF-8 BOM, CP949) 모두 허용."""
+    if not path.exists():
+        return
+    raw = path.read_bytes()
+    for enc in ("utf-8-sig", "cp949"):
+        try:
+            text = raw.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    else:
+        return
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+
+
+_load_settings(SETTINGS_FILE)
 DATA_DIR = Path(os.environ.get("FIELDGIS_DATA_DIR", BASE_DIR / "data")).resolve()
 DB_URL = os.environ.get("FIELDGIS_DB_URL", f"sqlite:///{DATA_DIR / 'fieldgis.db'}")
 

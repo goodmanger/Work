@@ -21,6 +21,7 @@ export interface Photo {
   id: number; filename: string; lon: number | null; lat: number | null; altitude: number | null
   location_source: 'exif' | 'manual' | 'gps' | 'none'; exif_lon: number | null; exif_lat: number | null
   taken_at: string | null; direction: number | null; direction_ref: string | null; width: number; height: number
+  direction_true: number | null; declination: number | null; gps_error: number | null
   camera: string; preview_url: string; thumb_url: string; original_url: string
 }
 export interface Survey {
@@ -28,6 +29,7 @@ export interface Survey {
   station_profile_id: number | null; sta: number | null; sta_text: string | null; offset: number | null
   side: string | null; photo_ids: number[]; surveyed_at: string
 }
+export interface VworldStatus { configured: boolean; ok: boolean; message: string; domain?: string; layers: Record<string, { ok: boolean; status: number; detail: string }> }
 export interface AppConfig { crs: { code: string; name: string }[]; vworld: boolean; version: string }
 
 async function req<T>(url: string, init?: RequestInit): Promise<T> {
@@ -44,6 +46,7 @@ const json = (method: string, body: unknown): RequestInit =>
 
 export const api = {
   config: () => req<AppConfig>('/api/config'),
+  vworldStatus: () => req<VworldStatus>('/api/vworld/status'),
   projects: () => req<Project[]>('/api/projects'),
   createProject: (p: Partial<Project>) => req<Project>('/api/projects', json('POST', p)),
   cadFiles: (pid: number) => req<CadFile[]>(`/api/projects/${pid}/cad`),
@@ -63,7 +66,7 @@ export const api = {
   uploadPhotos: (pid: number, files: File[]) => {
     const fd = new FormData()
     files.forEach((f) => fd.append('files', f))
-    return req<{ results: { filename: string; id?: number; has_gps?: boolean; error?: string }[]; ok: number; no_gps: number; failed: number }>(
+    return req<{ results: { filename: string; id?: number; has_gps?: boolean; error?: string; duplicate_of?: number }[]; ok: number; no_gps: number; failed: number }>(
       `/api/projects/${pid}/photos`, { method: 'POST', body: fd })
   },
   setPhotoLocation: (id: number, b: { lon?: number; lat?: number; reset_to_exif?: boolean }) =>

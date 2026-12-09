@@ -52,7 +52,8 @@ def _dms(v: float):
 
 
 def make_photo(path: Path, lon: float | None, lat: float | None, fmt: str = "JPEG",
-               taken="2026:11:20 10:30:00", direction: float | None = 45.0):
+               taken="2026:11:20 10:30:00", direction: float | None = 45.0, dir_ref: str = "T",
+               h_error: float | None = None):
     img = Image.new("RGB", (800, 600), (90, 140, 90))
     exif = Image.Exif()
     exif[0x010F] = "TestCam"
@@ -64,7 +65,9 @@ def make_photo(path: Path, lon: float | None, lat: float | None, fmt: str = "JPE
         g[1], g[2] = ("N" if lat >= 0 else "S"), _dms(abs(lat))
         g[3], g[4] = ("E" if lon >= 0 else "W"), _dms(abs(lon))
         if direction is not None:
-            g[16], g[17] = "T", Fraction(direction).limit_denominator(100)
+            g[16], g[17] = dir_ref, Fraction(direction).limit_denominator(100)
+        if h_error is not None:
+            g[31] = Fraction(h_error).limit_denominator(1000)
     img.save(path, fmt, exif=exif.tobytes())
 
 
@@ -82,6 +85,9 @@ def make_all(out: Path) -> dict:
     lon, lat = point_5186(150, -3)  # STA 0+150, 우 3 m
     make_photo(out / "photo_sta150_R3.heic", lon, lat, fmt="HEIF", direction=180)
     make_photo(out / "photo_nogps.jpg", None, None)
+    # iPhone 실측 형식 재현: 제천 용두동, 자북 기준 방향, 수평 위치오차
+    make_photo(out / "photo_jecheon_mag.jpg", 128.19178888888888, 37.15004722222222,
+               taken="2026:12:03 11:16:07", direction=268.7127686472819, dir_ref="M", h_error=3.1391)
     return info
 
 
