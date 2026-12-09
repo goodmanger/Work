@@ -195,6 +195,12 @@ def upload_cad(pid: int, file: UploadFile = File(...), source_crs: str = Form(""
         orig.unlink(missing_ok=True)
         shutil.rmtree(out_dir, ignore_errors=True)
         raise HTTPException(400, str(e))
+    except Exception as e:  # 진단용: 원인을 화면에 표시하고 서버 창에 상세 기록
+        import logging
+        logging.getLogger("fieldgis").exception("DXF 변환 실패: %s", name)
+        orig.unlink(missing_ok=True)
+        shutil.rmtree(out_dir, ignore_errors=True)
+        raise HTTPException(500, f"DXF 처리 중 오류({e.__class__.__name__}): {e}")
     c = CadFile(project_id=pid, filename=name, version=version, stored_path=str(orig),
                 source_crs=source_crs, swap_xy=swap_xy, bbox_wgs84=res["bbox_wgs84"],
                 bbox_source=res["bbox_source"], stats=res["stats"], warnings=res["warnings"])

@@ -11,6 +11,12 @@ if not defined PY (
   pause
   exit /b 1
 )
+%PY% -c "import sys; sys.exit(0 if sys.version_info>=(3,12) else 1)" || (
+  echo [오류] Python 3.12 이상이 필요합니다. python.org 에서 최신 버전을 설치하십시오.
+  %PY% --version
+  pause
+  exit /b 1
+)
 
 echo.
 echo [1/3] Python 패키지 설치

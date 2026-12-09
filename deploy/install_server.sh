@@ -28,6 +28,8 @@ fail() { printf '\n\033[1;31m[오류]\033[0m %s\n' "$1" >&2; exit 1; }
 [[ $EUID -eq 0 ]] || fail "sudo bash install_server.sh 로 실행하십시오."
 . /etc/os-release
 [[ "${ID:-}" == "ubuntu" ]] || fail "Ubuntu 전용 스크립트입니다(현재: ${PRETTY_NAME:-알 수 없음})."
+python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)' \
+  || fail "Python 3.12 이상 필요 → Ubuntu 24.04 이미지로 서버를 만드십시오(현재: ${PRETTY_NAME:-})."
 
 # ----------------------------------------------------------------------------- 입력
 ask() {  # ask 변수명 "질문" [기본값] [secret]
