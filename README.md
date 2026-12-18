@@ -1,6 +1,6 @@
 # 토목설계 현장조사 통합 GIS (v0.1 시제품)
 
-> 같은 저장소의 **교차로 자동설계** 프로그램은 [intersection/README.md](intersection/README.md)를 참고하십시오.
+> **교차로 자동설계** 프로그램은 별도 저장소 [goodmanger/intersection](https://github.com/goodmanger/intersection)으로 이전했습니다.
 
 사무실 PC와 현장(iPad·스마트폰)이 같은 프로젝트를 공유하는 웹 PWA입니다.
 설계 DXF와 GPS 현장사진을 지도에 중첩하고, 현장에서 현재 위치의 **STA와 중심선 좌우 이격거리**를 확인합니다.
