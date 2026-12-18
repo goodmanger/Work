@@ -1,0 +1,53 @@
+# 교차로 설계조건 입력 예제: 지방부 3지(사각) 교차로 (가상 조건)
+# 부도로가 주도로와 70°로 접속하는 Y형에 가까운 T형 교차로
+
+project: 예제 3지 사각교차로 (지방부)
+center: [200500.0, 450300.0]
+area_type: 지방
+signalized: false
+base_dxf: null
+
+design_vehicles: [승용자동차, 대형자동차, 세미트레일러]
+
+crosswalk: null        # 지방부 무신호: 횡단보도 없음
+stop_line_gap: 1.0
+
+approaches:
+  - name: 동측(주도로)
+    azimuth: 80
+    length: 150
+    design_speed: 70
+    lane_width: 3.25
+    lanes_in: 1
+    lanes_out: 1
+    median: 0.0
+    edge_strip: 1.0
+    corner_radius: 15
+    left_turn: {lanes: 1, width: 3.25, storage: 30, taper: 40}   # 서행(西行) 차량 → 남측 좌회전
+    right_turn: null
+
+  - name: 남측(부도로)
+    azimuth: 190
+    length: 100
+    design_speed: 50
+    lane_width: 3.0
+    lanes_in: 1
+    lanes_out: 1
+    median: 0.0
+    edge_strip: 0.5
+    corner_radius: 15
+    left_turn: null
+    right_turn: null
+
+  - name: 서측(주도로)
+    azimuth: 260
+    length: 150
+    design_speed: 70
+    lane_width: 3.25
+    lanes_in: 1
+    lanes_out: 1
+    median: 0.0
+    edge_strip: 1.0
+    corner_radius: 15
+    left_turn: null
+    right_turn: {lanes: 1, width: 3.25, storage: 30, taper: 40}  # 동행(東行) 차량 → 남측 우회전

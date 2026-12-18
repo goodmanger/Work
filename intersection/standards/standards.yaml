@@ -1,0 +1,77 @@
+# 설계기준 수치 표 (프로그램이 참조하는 유일한 기준값 위치)
+#
+# status:
+#   verified   : 원문과 대조 완료 (standards/원문/ 에 근거 문서 보관)
+#   unverified : 기억·2차 자료 기반 값. 원문 대조 전이므로 검토표에 "기준 미확인"으로 표시됨
+#   missing    : 원문을 확보하지 못해 값을 넣지 않음. 판정하지 않고 "기준 미확인(원문 필요)"으로 표시됨
+#
+# 원문을 확인하면 value / source(조항·표 번호) 를 고치고 status 를 verified 로 바꾼다.
+# 2026-12-18 작성 시점: 모든 항목 원문 미대조.
+
+design_vehicles:
+  # 도로의 구조·시설 기준에 관한 규칙 제5조(설계기준자동차) 표. 단위 m
+  source: "도로의 구조·시설 기준에 관한 규칙 제5조 설계기준자동차 제원표"
+  status: unverified
+  vehicles:
+    승용자동차:   {width: 1.7, length: 4.7,  wheelbase: 2.7, front_overhang: 0.8, rear_overhang: 1.2, min_turn_radius: 6.0}
+    소형자동차:   {width: 2.0, length: 6.0,  wheelbase: 3.7, front_overhang: 1.0, rear_overhang: 1.3, min_turn_radius: 7.0}
+    대형자동차:   {width: 2.5, length: 13.0, wheelbase: 6.5, front_overhang: 2.5, rear_overhang: 4.0, min_turn_radius: 12.0}
+    세미트레일러:
+      width: 2.5
+      length: 16.7
+      wheelbase: 4.2          # 앞축간거리(트랙터)
+      trailer_wheelbase: 9.0  # 뒤축간거리(연결점~트레일러 축)
+      front_overhang: 1.3
+      rear_overhang: 2.2
+      min_turn_radius: 12.0
+      # 아래 3개는 규칙 표에 없는 값: 프로그램 가정값(검토서 가정사항에 기록됨)
+      kingpin_offset: 0.0          # 트랙터 뒤축 기준 연결점 위치(+는 앞쪽)
+      tractor_rear_overhang: 0.6   # 트랙터 차체 뒷내민
+      trailer_front_overhang: 1.5  # 연결점 앞쪽 트레일러 차체 길이
+  # 최소회전반지름은 바깥쪽 앞바퀴 궤적 기준으로 해석 (해석 근거 원문 대조 필요)
+  min_turn_radius_basis: "바깥쪽 앞바퀴 중심 궤적 반지름"
+
+lane_width:
+  # 규칙 제10조 차로의 폭. 설계속도(km/h) 이상 구간별 최소 차로폭(m)
+  source: "도로의 구조·시설 기준에 관한 규칙 제10조 제3항 표"
+  status: unverified
+  table:   # [설계속도 하한, 지방지역, 도시지역]
+    - [80, 3.50, 3.25]
+    - [70, 3.25, 3.25]
+    - [60, 3.25, 3.00]
+    - [0,  3.00, 3.00]
+
+turn_lane_width:
+  source: "도로의 구조·시설 기준에 관한 규칙 제10조 (회전차로 폭)"
+  status: unverified
+  min: 3.00
+  min_unavoidable: 2.75   # 부득이한 경우
+
+intersection_angle:
+  source: "평면교차로 설계지침 (교차각)"
+  status: missing
+  min_deg: null
+
+left_turn_lane_length:
+  source: "평면교차로 설계지침 (좌회전차로 길이 = 변이구간 + 감속길이 + 대기길이)"
+  status: missing
+  min: null
+
+taper_length:
+  source: "평면교차로 설계지침 (접근로 테이퍼·변이구간)"
+  status: missing
+  min: null
+
+markings:
+  # 도로교통법 시행규칙 별표 6. 프로그램 작도 치수로 쓰이며, 규격 판정에는 쓰지 않음(작도값으로만 사용)
+  source: "도로교통법 시행규칙 별표 6 (노면표시)"
+  status: unverified
+  line_width: 0.15            # 차선 폭
+  centerline_gap: 0.15        # 복선 중앙선 두 선 사이 간격(선 중심 간 0.30)
+  lane_dash: [3.0, 5.0]       # 일반도로 차로경계선 점선 [도색, 빈칸]
+  stop_line_width: 0.45
+  crosswalk_stripe: 0.50      # 줄무늬 폭
+  crosswalk_gap: 0.50         # 줄무늬 간격
+  crosswalk_width_min: 4.0
+  arrow_length: 5.0
+  no_lane_change_length: 30.0 # 정지선 앞 차로변경제한선(실선) 길이 - 작도 기본값

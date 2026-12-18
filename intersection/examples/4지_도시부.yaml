@@ -1,0 +1,70 @@
+# 교차로 설계조건 입력 예제: 도시부 4지 신호교차로 (가상 조건)
+# 좌표는 CAD 좌표(X=동, Y=북, m). 기존 도면과 같은 좌표계로 입력하면 그대로 겹칩니다.
+
+project: 예제 4지 신호교차로 (도시부)
+center: [200000.0, 450000.0]     # 교차로 중심점
+area_type: 도시                  # 도시 / 지방  (차로폭 기준 구분)
+signalized: true
+base_dxf: null                   # 기존 도면 DXF 경로. 지정하면 사본에 INT-* 레이어로 추가
+
+design_vehicles: [승용자동차, 대형자동차, 세미트레일러]
+
+crosswalk:
+  width: 4.0          # 횡단보도 폭(진행방향 길이)
+  setback: 1.0        # 우각부 곡선 끝에서 횡단보도까지 띄움
+stop_line_gap: 2.0     # 횡단보도 바깥쪽에서 정지선까지
+
+approaches:
+  # azimuth: 교차로 중심에서 접근로 바깥쪽 방향, 진북 기준 시계방향 각도(도)
+  # corner_radius: 이 접근로에서 우회전하는 우각부(연석) 곡선반경
+  - name: 북측(주도로)
+    azimuth: 0
+    length: 150
+    design_speed: 60
+    lane_width: 3.25
+    lanes_in: 2
+    lanes_out: 2
+    median: 0.0
+    edge_strip: 0.5
+    corner_radius: 15
+    left_turn:  {lanes: 1, width: 3.0, storage: 40, taper: 30}
+    right_turn: null
+
+  - name: 동측(부도로)
+    azimuth: 90
+    length: 120
+    design_speed: 50
+    lane_width: 3.0
+    lanes_in: 1
+    lanes_out: 1
+    median: 0.0
+    edge_strip: 0.5
+    corner_radius: 12
+    left_turn:  {lanes: 1, width: 3.0, storage: 30, taper: 20}
+    right_turn: null
+
+  - name: 남측(주도로)
+    azimuth: 180
+    length: 150
+    design_speed: 60
+    lane_width: 3.25
+    lanes_in: 2
+    lanes_out: 2
+    median: 0.0
+    edge_strip: 0.5
+    corner_radius: 15
+    left_turn:  {lanes: 1, width: 3.0, storage: 40, taper: 30}
+    right_turn: {lanes: 1, width: 3.0, storage: 30, taper: 20}
+
+  - name: 서측(부도로)
+    azimuth: 270
+    length: 120
+    design_speed: 50
+    lane_width: 3.0
+    lanes_in: 1
+    lanes_out: 1
+    median: 0.0
+    edge_strip: 0.5
+    corner_radius: 12
+    left_turn:  null
+    right_turn: null
